@@ -12,9 +12,10 @@ export const Main: FunctionalComponent = () => {
         architecture from time to time.
       </div>
 
-      {/* Personal */}
+      {/* Projects */}
       <div class="self-center text-center px-2 py-6 sm:px-4 sm:py-8 pt-12 sm:pt-16 max-w-screen-xl text-sm sm:text-base border-t border-dashed border-gray-400">
-        <ServiceList services={personal} />
+        <div class="pb-8 text-lg font-semibold">Projects:</div>
+        <ServiceList services={projects} />
       </div>
 
       {/* Tools */}
@@ -23,10 +24,9 @@ export const Main: FunctionalComponent = () => {
         <ServiceList services={tools} />
       </div>
 
-      {/* Products & Services */}
+      {/* Personal */}
       <div class="self-center text-center px-2 py-6 sm:px-4 sm:py-8 max-w-screen-xl text-sm sm:text-base border-t border-dashed border-gray-400">
-        <div class="pb-8 text-lg font-semibold">Projects:</div>
-        <ServiceList services={projects} />
+        <ServiceList services={personal} />
       </div>
 
       {/* DevOps stack */}
