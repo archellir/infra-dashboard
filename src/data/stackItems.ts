@@ -1,37 +1,44 @@
-import { AnsibleIcon } from "@icons/AnsibleIcon";
 import { DockerIcon } from "@icons/DockerIcon";
-import { PortainerIcon } from "@icons/PortainerIcon";
 import { GithubActionsIcon } from "@icons/GithubActionsIcon";
-import { LockIcon } from "@icons/LockIcon";
 import { DenoIcon } from "@icons/DenoIcon";
 import { CloudflareIcon } from "@icons/CloudflareIcon";
 import { KubernetesIcon } from "@icons/KubernetesIcon";
+import { NginxIcon } from "@icons/NginxIcon";
+import { ArgoCDIcon } from "@icons/ArgoCDIcon";
+import { MetalLBIcon } from "@icons/MetalLBIcon";
+import { WireguardIcon } from "@icons/WireguardIcon";
+import { VictoriaMetricsIcon } from "@icons/VictoriaMetricsIcon";
 
 export const stackItems = [
   {
-    name: "Portainer",
-    icon: PortainerIcon,
-    url: "https://portainer.io/",
+    name: "ArgoCD",
+    icon: ArgoCDIcon,
+    url: "https://argo-cd.readthedocs.io/",
+  },
+  {
+    name: "NGINX",
+    icon: NginxIcon,
+    url: "https://nginx.org/",
+  },
+  {
+    name: "MetalLB",
+    icon: MetalLBIcon,
+    url: "https://metallb.universe.tf/",
+  },
+  {
+    name: "VictoriaMetrics",
+    icon: VictoriaMetricsIcon,
+    url: "https://victoriametrics.com/",
+  },
+  {
+    name: "Wireguard",
+    icon: WireguardIcon,
+    url: "https://www.wireguard.com/",
   },
   {
     name: "Github Actions",
     icon: GithubActionsIcon,
     url: "https://github.com/features/actions",
-  },
-  {
-    name: "Caddy v2",
-    icon: LockIcon,
-    url: "https://caddyserver.com/",
-  },
-  {
-    name: "Docker",
-    icon: DockerIcon,
-    url: "https://www.docker.com/",
-  },
-  {
-    name: "Ansible",
-    icon: AnsibleIcon,
-    url: "https://www.ansible.com/",
   },
   {
     name: "Cloudflare",
