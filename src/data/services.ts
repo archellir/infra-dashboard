@@ -1,5 +1,32 @@
 import type { IServiceItem } from "@data/types";
 
+export const projects: IServiceItem[] = [
+  {
+    name: "Argentinaa music",
+    description: "SvelteKit, TS, TailwindCSS",
+    url: "https://argentinamusic.space/",
+    monitorId: 3,
+  },
+  {
+    name: "Humans Connect AI",
+    description: "SvelteKit, TS, TailwindCSS",
+    url: "https://humansconnect.ai/",
+    monitorId: 1,
+  },
+  {
+    name: "Sumi Finance",
+    description: "Go, PostgreSQL, TimescaleDB",
+    url: "https://sumi.finance/",
+    monitorId: 14,
+  },
+  {
+    name: "PickStack",
+    description: "Rails, Hotwire, TS",
+    url: "https://pickstack.dev/",
+    monitorId: 15,
+  },
+];
+
 export const personal: IServiceItem[] = [
   {
     name: "Personal website",
@@ -14,10 +41,10 @@ export const personal: IServiceItem[] = [
     monitorId: 11,
   },
   {
-    name: "This dashboard",
-    description: "Astro, Preact, TS",
-    url: "/",
-    monitorId: 4,
+    name: "ArkyDev",
+    description: "SvelteKit, TS, TailwindCSS",
+    url: "https://arkydev.com/",
+    monitorId: 12,
   },
 ];
 
@@ -29,54 +56,7 @@ export const tools: IServiceItem[] = [
     monitorId: 10,
   },
   {
-    name: "Git platform",
-    description: "built on Gitea",
-    url: "https://git.arcbjorn.com/explore/repos",
-    monitorId: 5,
-  },
-  {
-    name: "Web monitoring",
-    description: "built on Uptime-kuma",
-    url: "https://uptime.arcbjorn.com/status",
-  },
-  {
-    name: "Analytics dashboard",
-    description: "built on Umami",
-    url: "https://umami.is/",
-    monitorId: 6,
-  },
-  {
-    name: "Notes storage",
-    description: "built on Memos",
-    url: "https://www.usememos.com/",
-    monitorId: 7,
-  },
-  {
-    name: "Server web interface",
-    description: "built on FileBrowser",
-    url: "https://filebrowser.org/",
-    monitorId: 8,
-  },
-];
-
-export const projects: IServiceItem[] = [
-  {
-    name: "ArkyDev",
-    description: "SvelteKit, TS, TailwindCSS",
-    url: "https://arkydev.com/",
-    monitorId: 10,
-  },
-  {
-    name: "Argentinaa music",
-    description: "SvelteKit, TS, TailwindCSS",
-    url: "http://argentinamusic.space/",
-    monitorId: 3,
-  },
-
-  {
-    name: "Humans Connect AI",
-    description: "SvelteKit, TS, TailwindCSS",
-    url: "https://humansconnect.ai/",
-    monitorId: 1,
+    name: "Password manager",
+    description: "Rust, Svelte, TS",
   },
 ];
