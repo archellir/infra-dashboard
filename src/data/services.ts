@@ -2,7 +2,7 @@ import type { IServiceItem } from "@data/types";
 
 export const projects: IServiceItem[] = [
   {
-    name: "Argentinaa music",
+    name: "Argentina Music",
     description: "SvelteKit, TS, TailwindCSS",
     url: "https://argentinamusic.space/",
     monitorId: 6,
