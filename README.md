@@ -1,5 +1,7 @@
 # Infrastructure Dashboard
 
+Deprecated.
+
 Astro-based dashboard application displaying infrastructure services and tech stack information.
 
 ## Technologies
