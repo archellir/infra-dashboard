@@ -1,0 +1,63 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="htmx-config" content='{"includeIndicatorCSS": false, "history": false, "defaultTimeout": 0}'>
+<title>{{with .Title}}{{.}} · {{end}}{{.Site}}</title>
+<link rel="icon" href="{{asset "icon.svg"}}" type="image/svg+xml">
+<link rel="preload" href="{{asset "plex-mono-400.woff2"}}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{asset "app.css"}}">
+<script defer src="{{asset "htmx.js"}}"></script>
+<script defer src="{{asset "htmx-sse.js"}}"></script>
+<script defer src="{{asset "app.js"}}"{{if .Charts}} data-charts="{{asset "echarts.js"}}"{{end}}></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">{{.Site}}</a>
+  {{- if eq .Name "overview"}}
+  <label class="find"><span class="hidden">Filter</span><input id="filter" type="search" placeholder="filter  /" autocomplete="off" spellcheck="false"></label>
+  {{- end}}
+  <span id="link" class="link" role="status"></span>
+</header>
+{{template "main" .}}
+{{with .Live}}<div hx-sse:connect="{{.}}" hx-trigger="load" hx-target="#main" hx-swap="outerMorph"></div>{{end}}
+</body>
+</html>
+{{end}}
+
+{{define "main"}}<main id="main">
+{{- if eq .Name "overview"}}{{template "overview" .Page}}
+{{- else if eq .Name "goal"}}{{template "goal" .Page}}
+{{- else}}{{template "missing" .}}{{end -}}
+</main>
+{{end}}
+
+{{define "missing"}}
+<section class="box bad">
+  <h1>There is nothing here</h1>
+  <p>No server has a goal of that name, or it is gone. <a href="/">Back to all of them</a></p>
+</section>
+{{end}}
+
+{{define "ago"}}{{if not .IsZero}}<time datetime="{{iso .}}" data-ago>{{clock .}}</time>{{else}}<span class="dim">–</span>{{end}}{{end}}
+
+{{define "for"}}<time datetime="{{iso .}}" data-for>since {{clock .}}</time>{{end}}
+
+{{define "dot"}}<span class="dot {{.Class}}" title="{{.State}}"><span class="hidden">{{.State}}</span></span>{{end}}
+
+{{define "link"}}{{if .URL}}<a href="{{.URL}}" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}
+
+{{define "changes"}}
+<ol class="changes">
+{{- range .}}
+  <li>
+    <span class="when">{{template "ago" .At}}</span>
+    <span class="what"><strong>{{.Subject}}</strong>
+      <span class="commits">{{range .Commits}}{{template "link" .}} {{end}}</span></span>
+    <span class="chips">{{range .Goals}}{{if .URL}}<a class="chip {{.Class}}" href="{{.URL}}">{{.Name}}</a>{{else}}<span class="chip gone">{{.Name}}</span>{{end}} {{end}}{{with .More}}<span class="chip more">+{{.}}</span>{{end}}</span>
+  </li>
+{{- end}}
+</ol>
+{{end}}
