@@ -1,0 +1,88 @@
+{{define "overview"}}
+<section class="summary {{.Class}}">
+  <h1>{{.Summary}}</h1>
+</section>
+
+{{with .Trouble}}
+<section>
+  <ul class="trouble">
+  {{- range .}}
+    <li class="box {{.Class}}">
+      <h2>{{with .Server}}<span class="server">{{.}}</span> {{end}}{{if .URL}}<a href="{{.URL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2>
+      <p>{{.Reason}}</p>
+      {{if not .Since.IsZero}}<p class="dim">{{template "for" .Since}}</p>{{end}}
+    </li>
+  {{- end}}
+  </ul>
+</section>
+{{end}}
+
+<section class="servers">
+{{- range .Servers}}
+  <article class="box {{.Class}}">
+    <header><h2>{{.Name}}</h2><span class="state {{.Class}}">{{.State}}</span></header>
+    <p class="big">{{.Met}}<span class="dim">/{{.Goals}}</span></p>
+    <dl>
+      <div><dt>a4s</dt><dd>{{if .Version}}{{.Version}}{{else}}–{{end}}{{if .Test}} <span class="chip warn">test</span>{{end}}</dd></div>
+      <div><dt>commit</dt><dd>{{if .Commit.Text}}{{template "link" .Commit}}{{else}}–{{end}}</dd></div>
+      {{if .Stale}}<div><dt>seen</dt><dd>{{template "ago" .SeenAt}}</dd></div>{{end}}
+    </dl>
+    <div class="shares">
+      <label>{{.Processor.Text}} <meter min="0" max="100" high="85" value="{{.Processor.Percent}}">{{.Processor.Percent}}%</meter></label>
+      <label>{{.Memory.Text}} <meter min="0" max="100" high="85" value="{{.Memory.Percent}}">{{.Memory.Percent}}%</meter></label>
+    </div>
+    <div class="chart" id="chart-{{.Name}}" data-chart="/charts/{{path .Name}}" data-name="load of {{.Name}}" hx-morph-skip></div>
+  </article>
+{{- end}}
+</section>
+
+{{if .Apps}}
+<section>
+  <h2 class="title">Apps <span class="dim">{{len .Apps}}</span></h2>
+  <table class="list apps">
+    <thead><tr><th>Name</th>{{if .Several}}<th>Server</th>{{end}}<th>Address</th><th>Replicas</th><th>Image</th><th>Deployed</th></tr></thead>
+    <tbody>
+    {{- $several := .Several}}
+    {{- range .Apps}}
+      <tr data-find="{{.Name}} {{.Server}} {{.Address.Text}} {{.Image}} {{.State}}">
+        <td class="name">{{template "dot" .}} <a href="{{.URL}}" title="{{.Objective}}">{{.Name}}</a></td>
+        {{if $several}}<td data-label="Server">{{.Server}}</td>{{end}}
+        <td data-label="Address" class="address">{{if .Address.Text}}{{template "link" .Address}}{{else}}<span class="dim">–</span>{{end}}</td>
+        <td data-label="Replicas" class="{{if ne .Class "good"}}{{.Class}}{{end}}">{{.Copies}}</td>
+        <td data-label="Image">{{.Image}}{{with .More}} <span class="dim">+{{.}}</span>{{end}}</td>
+        <td data-label="Deployed">{{template "ago" .Since}}</td>
+      </tr>
+    {{- end}}
+    </tbody>
+  </table>
+</section>
+{{end}}
+
+{{if .Jobs}}
+<section>
+  <h2 class="title">Jobs <span class="dim">{{len .Jobs}}</span></h2>
+  <table class="list jobs">
+    <thead><tr><th>Name</th>{{if .Several}}<th>Server</th>{{end}}<th>Runs</th><th>Last success</th><th>Next</th></tr></thead>
+    <tbody>
+    {{- $several := .Several}}
+    {{- range .Jobs}}
+      <tr data-find="{{.Name}} {{.Server}} {{.When}} {{.State}}">
+        <td class="name">{{template "dot" .}} <a href="{{.URL}}" title="{{.Objective}}">{{.Name}}</a>{{if .Running}} <span class="chip busy">running</span>{{end}}</td>
+        {{if $several}}<td data-label="Server">{{.Server}}</td>{{end}}
+        <td data-label="Runs">{{.When}}</td>
+        <td data-label="Last success">{{template "ago" .Last}}</td>
+        <td data-label="Next">{{template "ago" .Next}}</td>
+      </tr>
+    {{- end}}
+    </tbody>
+  </table>
+</section>
+{{end}}
+
+{{if .Changes}}
+<section>
+  <h2 class="title">Latest changes</h2>
+  {{template "changes" .Changes}}
+</section>
+{{end}}
+{{end}}
