@@ -1,0 +1,92 @@
+{{define "goal"}}
+<nav class="crumbs"><a href="/">all</a> / {{.Server}}</nav>
+<section class="summary {{.Row.Class}}">
+  <h1>{{.Goal.ID}}</h1>
+  <p><span class="state {{.Row.Class}}">{{.Goal.State}}</span>{{if not .Since.IsZero}} <span class="dim">{{template "for" .Since}}</span>{{end}}</p>
+  {{with .Goal.Objective}}<p>{{.}}</p>{{end}}
+</section>
+
+{{if not .Stale.IsZero}}<section class="box bad"><p>{{.Server}} does not answer. This is from {{template "ago" .Stale}}.</p></section>{{end}}
+
+{{if or .Goal.Reason .Findings .Goal.Held}}
+<section class="box {{.Row.Class}}">
+  <h2>{{if eq .Row.Class "good"}}To know{{else}}Why{{end}}</h2>
+  {{if .Goal.Held}}<p>Its file is gone from the repository. It goes on until an operator approves its end.</p>{{end}}
+  {{with .Goal.Reason}}<p>{{.}}</p>{{end}}
+  {{with .Findings}}<ul>{{range .}}<li><strong>{{.Cause}}</strong>{{with .Detail}}: {{.}}{{end}}</li>{{end}}</ul>{{end}}
+  {{with .Suggestion}}<p>Next step: {{.}}</p>{{end}}
+</section>
+{{end}}
+
+<section class="facts">
+  <dl class="box">
+    {{if .Row.Address.Text}}<div><dt>address</dt><dd>{{template "link" .Row.Address}}{{if .Goal.Public}} <span class="chip">public</span>{{end}}</dd></div>{{end}}
+    {{if .Goal.Job}}
+    <div><dt>runs</dt><dd>{{.Row.When}}{{if .Row.Running}} <span class="chip busy">running</span>{{end}}</dd></div>
+    <div><dt>last success</dt><dd>{{template "ago" .Goal.Job.Succeeded}}</dd></div>
+    <div><dt>last start</dt><dd>{{template "ago" .Goal.Job.StartedAt}}</dd></div>
+    {{if not .Goal.Job.Next.IsZero}}<div><dt>next</dt><dd>{{template "ago" .Goal.Job.Next}}</dd></div>{{end}}
+    {{with .Goal.Job.Problem}}<div><dt>problem</dt><dd class="bad">{{.}}</dd></div>{{end}}
+    {{with .Goal.Job.Protects}}<div><dt>protects</dt><dd>{{range .}}{{.}} {{end}}</dd></div>{{end}}
+    {{else}}
+    <div><dt>replicas</dt><dd>{{.Row.Copies}}{{with .Goal.Nodes}} on {{range $i, $node := .}}{{if $i}}, {{end}}{{$node}}{{end}}{{end}}</dd></div>
+    {{end}}
+    <div><dt>version</dt><dd>{{.Goal.Generation}}, accepted {{template "ago" .Goal.AcceptedAt}}</dd></div>
+    {{with .Goal.Volumes}}<div><dt>data</dt><dd>{{range .}}{{.}} {{end}}</dd></div>{{end}}
+  </dl>
+  {{with .Goal.Conditions}}
+  <ul class="box checks">
+    {{- range .}}
+    <li><span class="check">{{.Name}}</span> <span class="dim">{{.Reason}}</span> {{template "ago" .Since}}{{with .Message}}<br>{{.}}{{end}}</li>
+    {{- end}}
+  </ul>
+  {{end}}
+</section>
+
+{{if and .Charts (not .Goal.Job)}}
+<section class="box">
+  <div class="chart tall" id="chart-memory" data-chart="/charts/{{path .Server}}/{{path .Goal.ID}}" data-name="memory of {{.Goal.ID}}" hx-morph-skip></div>
+</section>
+{{end}}
+
+<section>
+  <h2 class="title">Containers</h2>
+  <table class="list">
+    <thead><tr><th>Name</th><th>Image</th><th>Version</th><th>Digest</th><th>Processor</th><th>Memory</th></tr></thead>
+    <tbody>{{range .Containers}}
+      <tr><td class="name">{{.Name}}</td><td data-label="Image" class="address">{{.Image}}</td><td data-label="Version">{{if .Version}}{{.Version}}{{else}}<span class="dim">–</span>{{end}}</td>
+      <td data-label="Digest" class="dim">{{.Digest}}</td><td data-label="Processor">{{.Processor}}</td><td data-label="Memory">{{.Memory}}</td></tr>{{end}}
+    </tbody>
+  </table>
+</section>
+
+{{with .Goal.Replicas}}
+<section>
+  <h2 class="title">Replicas</h2>
+  <table class="list">
+    <thead><tr><th>Name</th><th>Node</th><th>State</th><th>Created</th><th>Restarts</th></tr></thead>
+    <tbody>{{range .}}
+      <tr><td class="name">{{.ID}}</td><td data-label="Node">{{.Node}}</td><td data-label="State">{{.Phase}}{{if .Ready}}, ready{{end}}{{if not .Current}} <span class="chip busy">another version</span>{{end}}</td>
+      <td data-label="Created">{{template "ago" .CreatedAt}}</td><td data-label="Restarts">{{.Restarts}}</td></tr>{{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}
+
+{{with .Changes}}
+<section>
+  <h2 class="title">Changes</h2>
+  {{template "changes" .}}
+</section>
+{{end}}
+
+<section>
+  <h2 class="title">History</h2>
+  {{if .Problem}}<p class="bad">The server does not say: {{.Problem}}</p>{{end}}
+  {{if .Events}}
+  <ol class="events">{{range .Events}}
+    <li><span class="when">{{template "ago" .At}}</span> <span class="type">{{.Type}}</span> <span>{{.Message}}{{with .Target}} <span class="dim">{{.}}</span>{{end}}</span></li>{{end}}
+  </ol>
+  {{else if not .Problem}}<p class="dim">Nothing yet.</p>{{end}}
+</section>
+{{end}}
