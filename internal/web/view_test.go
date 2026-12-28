@@ -9,6 +9,7 @@ import (
 
 	"github.com/arcbjorn/a4s/operatorapi"
 
+	"github.com/archellir/infra-dashboard/internal/alerts"
 	"github.com/archellir/infra-dashboard/internal/fleet"
 )
 
@@ -56,7 +57,7 @@ func TestSummary(t *testing.T) {
 		"nothing is there yet": {[]fleet.ServerState{answering("north")}, busy, "nothing runs yet", 0},
 		"nobody was asked yet": {[]fleet.ServerState{{Name: "north"}}, busy, "nothing runs yet", 0},
 	} {
-		page := viewOverview(test.states)
+		page := viewOverview(test.states, alerts.State{})
 		if page.Class != test.class || page.Summary != test.says || len(page.Trouble) != test.trouble {
 			t.Errorf("%s: %s %q with %d, not %s %q with %d", name, page.Class, page.Summary, len(page.Trouble), test.class, test.says, test.trouble)
 		}
@@ -66,7 +67,7 @@ func TestSummary(t *testing.T) {
 func TestWhatIsBrokenComesFirst(t *testing.T) {
 	held := app("held", operatorapi.StateMet)
 	held.Held = true
-	page := viewOverview([]fleet.ServerState{answering("north", app("busy", operatorapi.StateWorking), held, app("broken", operatorapi.StateNotMet))})
+	page := viewOverview([]fleet.ServerState{answering("north", app("busy", operatorapi.StateWorking), held, app("broken", operatorapi.StateNotMet))}, alerts.State{})
 	var names []string
 	for _, one := range page.Trouble {
 		names = append(names, one.Name)
@@ -102,7 +103,7 @@ func TestChangesOfSeveralServers(t *testing.T) {
 	south.Overview.Source = &operatorapi.Source{Repository: "github.com/team/servers", Commits: []operatorapi.Commit{
 		commit("3", "bump the database", time.Minute, "c"), commit("0", "bump the database", 5*time.Hour, "c"),
 	}}
-	page := viewOverview([]fleet.ServerState{north, south})
+	page := viewOverview([]fleet.ServerState{north, south}, alerts.State{})
 	if len(page.Changes) != 3 {
 		t.Fatalf("%+v", page.Changes)
 	}
@@ -135,7 +136,7 @@ func TestTheListOfChangesStaysShort(t *testing.T) {
 		source.Commits = append(source.Commits, operatorapi.Commit{ID: strings.Repeat(string(rune('a'+i%26)), 5) + strings.Repeat("x", i), Subject: strings.Repeat("y", i+1), At: noon.Add(-time.Duration(i) * time.Hour), Goals: goals})
 	}
 	state.Overview.Source = source
-	changes := viewOverview([]fleet.ServerState{state}).Changes
+	changes := viewOverview([]fleet.ServerState{state}, alerts.State{}).Changes
 	if len(changes) != maxChanges || len(changes[0].Goals) != maxChips || changes[0].More != 20-maxChips {
 		t.Errorf("%d changes, %d goals, %d more", len(changes), len(changes[0].Goals), changes[0].More)
 	}
