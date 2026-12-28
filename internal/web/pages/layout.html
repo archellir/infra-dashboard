@@ -10,13 +10,20 @@
 <link rel="preload" href="{{asset "plex-mono-400.woff2"}}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{asset "app.css"}}">
 <script defer src="{{asset "htmx.js"}}"></script>
-<script defer src="{{asset "htmx-sse.js"}}"></script>
 <script defer src="{{asset "app.js"}}"{{if .Charts}} data-charts="{{asset "echarts.js"}}"{{end}}></script>
 </head>
 <body>
 <header class="top">
   <a class="brand" href="/">{{.Site}}</a>
-  {{- if eq .Name "overview"}}
+  {{- if or .Logs .Alerts .Charts}}
+  <nav class="pages">
+    <a href="/"{{if eq .Name "overview" "server" "goal"}} aria-current="page"{{end}}>apps</a>
+    {{- if .Logs}}<a href="/logs"{{if eq .Name "logs"}} aria-current="page"{{end}}>logs</a>{{end}}
+    {{- if .Alerts}}<a href="/alerts"{{if eq .Name "alerts" "alert"}} aria-current="page"{{end}}>alerts</a>{{end}}
+    {{- if .Charts}}<a href="/query"{{if eq .Name "query"}} aria-current="page"{{end}}>query</a>{{end}}
+  </nav>
+  {{- end}}
+  {{- if eq .Name "overview" "server"}}
   <label class="find"><span class="hidden">Filter</span><input id="filter" type="search" placeholder="filter  /" autocomplete="off" spellcheck="false"></label>
   {{- end}}
   <span id="link" class="link" role="status"></span>
@@ -29,7 +36,12 @@
 
 {{define "main"}}<main id="main">
 {{- if eq .Name "overview"}}{{template "overview" .Page}}
+{{- else if eq .Name "server"}}{{template "server" .Page}}
 {{- else if eq .Name "goal"}}{{template "goal" .Page}}
+{{- else if eq .Name "logs"}}{{template "logs" .Page}}
+{{- else if eq .Name "alerts"}}{{template "alerts" .Page}}
+{{- else if eq .Name "alert"}}{{template "alert" .Page}}
+{{- else if eq .Name "query"}}{{template "query" .Page}}
 {{- else}}{{template "missing" .}}{{end -}}
 </main>
 {{end}}
@@ -37,11 +49,52 @@
 {{define "missing"}}
 <section class="box bad">
   <h1>There is nothing here</h1>
-  <p>No server has a goal of that name, or it is gone. <a href="/">Back to all of them</a></p>
+  <p>There is no such page, or what it was about is gone. <a href="/">Back to all of them</a></p>
 </section>
 {{end}}
 
 {{define "ago"}}{{if not .IsZero}}<time datetime="{{iso .}}" data-ago>{{clock .}}</time>{{else}}<span class="dim">–</span>{{end}}{{end}}
+
+{{define "moment"}}<time datetime="{{nano .}}" data-moment>{{clock .}}</time>{{end}}
+
+{{define "lines"}}
+<ol class="lines">
+{{- range .}}
+  <li id="l{{.ID}}"{{with .Level}} class="{{.}}"{{end}}><span class="when">{{template "moment" .At}}</span>
+    <span class="from">{{if .URL}}<a href="{{.URL}}">{{.Source}}</a>{{else}}{{.Source}}{{end}} <span class="dim">{{.Server}}</span></span>
+    <span class="text">{{if .Short}}<details><summary>{{.Short}}…</summary>{{.Text}}</details>{{else}}{{.Text}}{{end}}</span></li>
+{{- end}}
+</ol>
+{{end}}
+
+{{define "trouble"}}
+<section>
+  <ul class="trouble">
+  {{- range .}}
+    <li class="box {{.Class}}">
+      <h2>{{with .Server}}<span class="server">{{.}}</span> {{end}}{{if .URL}}<a href="{{.URL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2>
+      <p>{{.Reason}}</p>
+      {{if not .Since.IsZero}}<p class="dim">{{template "for" .Since}}</p>{{end}}
+    </li>
+  {{- end}}
+  </ul>
+</section>
+{{end}}
+
+{{define "facts"}}
+    <p class="big">{{if .Unknown}}–{{else}}{{.Met}}<span class="dim">/{{.Goals}}</span>{{end}}</p>
+    {{- if not .Unknown}}
+    <dl>
+      <div><dt>a4s</dt><dd>{{if .Version}}{{.Version}}{{else}}–{{end}}{{if .Test}} <span class="chip warn">test</span>{{end}}</dd></div>
+      <div><dt>commit</dt><dd>{{if .Commit.Text}}{{template "link" .Commit}}{{else}}–{{end}}</dd></div>
+      {{if .Stale}}<div><dt>seen</dt><dd>{{template "ago" .SeenAt}}</dd></div>{{end}}
+    </dl>
+    <div class="shares">
+      <label>{{.Processor.Text}} <meter min="0" max="100" high="85" value="{{.Processor.Percent}}">{{.Processor.Percent}}%</meter></label>
+      <label>{{.Memory.Text}} <meter min="0" max="100" high="85" value="{{.Memory.Percent}}">{{.Memory.Percent}}%</meter></label>
+    </div>
+    {{- end}}
+{{end}}
 
 {{define "for"}}<time datetime="{{iso .}}" data-for>since {{clock .}}</time>{{end}}
 
