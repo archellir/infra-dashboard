@@ -113,7 +113,11 @@
       const name = make("span", { className: `legend ${line.limit ? "limit" : `c${i % tones.length}`}`, textContent: `${line.name} ${last ? amount(last[1], chart.unit) : ""}` });
       return [name, "  "];
     }));
-    const highest = Math.max(...chart.lines.flatMap((line) => line.points.map(([, value]) => value)));
+    const highestOf = (lines) => Math.max(0, ...lines.flatMap((line) => line.points.map(([, value]) => value)));
+    // A limit that is far away would press the lines flat. It is still named above the chart.
+    const used = highestOf(chart.lines.filter((line) => !line.limit));
+    const shown = chart.lines.filter((line) => !line.limit || highestOf([line]) <= 3 * used);
+    const highest = highestOf(shown);
     const axis = chart.unit === "percent" ? { max: 100, interval: 50 } : { max: Math.ceil(highest / step(highest)) * step(highest), interval: step(highest) };
     const text = { color: quiet, fontFamily: "Plex Mono, monospace", fontSize: 12 };
     plot.setOption({
@@ -128,7 +132,7 @@
         formatter: (points) => make("div", { className: "tip" }, make("div", { textContent: new Date(points[0].value[0]).toLocaleString() }),
           ...points.map((point) => make("div", { textContent: `${point.seriesName}: ${amount(point.value[1], chart.unit)}` }))),
       },
-      series: chart.lines.map((line, i) => ({
+      series: shown.map((line, i) => ({
         name: line.name, type: "line", showSymbol: false, data: line.points.map(([at, value]) => [at * 1000, value]),
         lineStyle: { width: 1.5, color: tone(line, i), type: line.limit ? "dashed" : "solid" }, itemStyle: { color: tone(line, i) },
         areaStyle: line.limit ? undefined : { color: tone(line, i), opacity: 0.08 }, emphasis: { disabled: true },
