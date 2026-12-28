@@ -27,7 +27,7 @@ h1, h2 { font-weight: 600; }
 .busy { --tone: var(--busy); }
 .warn { --tone: var(--warn); }
 .bad { --tone: var(--bad); }
-.state, td.busy, td.warn, td.bad, dd.bad, p.bad { color: var(--tone); }
+.state, .list td.busy, .list td.warn, .list td.bad, dd.bad, p.bad { color: var(--tone); }
 
 .top { display: flex; align-items: center; gap: 20px; padding: 16px 0; border-bottom: 1px solid var(--text); }
 .brand { font-weight: 600; font-size: 18px; letter-spacing: .04em; text-transform: uppercase; text-decoration: none; }
@@ -97,8 +97,7 @@ a.chip:hover { border-color: var(--text); }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; align-content: start; }
 .when { color: var(--dim); white-space: nowrap; }
 .events { font-size: 14px; }
-.events li { display: grid; grid-template-columns: 8em 16em minmax(0, 1fr); gap: 2px 16px; padding: 4px 0; border-bottom: 1px solid #1d1d1d; overflow-wrap: anywhere; }
-.type { color: var(--dim); }
+.events li { display: grid; grid-template-columns: 8em 9em minmax(0, 1fr); gap: 2px 16px; padding: 4px 0; border-bottom: 1px solid #1d1d1d; overflow-wrap: anywhere; }
 
 .facts { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
 .checks { display: grid; gap: 4px; align-content: start; }
