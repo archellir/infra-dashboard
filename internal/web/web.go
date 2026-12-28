@@ -132,7 +132,7 @@ func (s *site) loadAssets() error {
 	kinds := map[string]string{
 		".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2",
 	}
-	return fs.WalkDir(files, "static", func(path string, entry fs.DirEntry, err error) error {
+	err := fs.WalkDir(files, "static", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
 		}
@@ -144,10 +144,27 @@ func (s *site) loadAssets() error {
 		if err != nil {
 			return err
 		}
-		sum := sha256.Sum256(content)
-		s.assets[strings.TrimPrefix(path, "static/")] = asset{content: content, kind: kind, version: hex.EncodeToString(sum[:6])}
+		s.assets[strings.TrimPrefix(path, "static/")] = newAsset(content, kind)
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	// The style sheet names the fonts as the pages do, with their version. Without it a browser
+	// would load each font twice, and ask for it again every time.
+	style := s.assets["app.css"]
+	for name, font := range s.assets {
+		if font.kind == kinds[".woff2"] {
+			style.content = bytes.ReplaceAll(style.content, []byte(`url("`+name+`")`), []byte(`url("`+name+"?v="+font.version+`")`))
+		}
+	}
+	s.assets["app.css"] = newAsset(style.content, style.kind)
+	return nil
+}
+
+func newAsset(content []byte, kind string) asset {
+	sum := sha256.Sum256(content)
+	return asset{content: content, kind: kind, version: hex.EncodeToString(sum[:6])}
 }
 
 func (s *site) static(w http.ResponseWriter, r *http.Request) {
