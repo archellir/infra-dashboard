@@ -20,8 +20,9 @@
 <section class="servers">
 {{- range .Servers}}
   <article class="box {{.Class}}">
-    <header><h2>{{.Name}}</h2><span class="state {{.Class}}">{{.State}}</span></header>
-    <p class="big">{{.Met}}<span class="dim">/{{.Goals}}</span></p>
+    <header><h2>{{.Name}}</h2><span class="state {{.StateClass}}">{{.State}}</span></header>
+    <p class="big">{{if .Unknown}}–{{else}}{{.Met}}<span class="dim">/{{.Goals}}</span>{{end}}</p>
+    {{- if not .Unknown}}
     <dl>
       <div><dt>a4s</dt><dd>{{if .Version}}{{.Version}}{{else}}–{{end}}{{if .Test}} <span class="chip warn">test</span>{{end}}</dd></div>
       <div><dt>commit</dt><dd>{{if .Commit.Text}}{{template "link" .Commit}}{{else}}–{{end}}</dd></div>
@@ -31,6 +32,7 @@
       <label>{{.Processor.Text}} <meter min="0" max="100" high="85" value="{{.Processor.Percent}}">{{.Processor.Percent}}%</meter></label>
       <label>{{.Memory.Text}} <meter min="0" max="100" high="85" value="{{.Memory.Percent}}">{{.Memory.Percent}}%</meter></label>
     </div>
+    {{- end}}
     <div class="chart" id="chart-{{.Name}}" data-chart="/charts/{{path .Name}}" data-name="load of {{.Name}}" hx-morph-skip></div>
   </article>
 {{- end}}
@@ -48,7 +50,7 @@
         <td class="name">{{template "dot" .}} <a href="{{.URL}}" title="{{.Objective}}">{{.Name}}</a></td>
         {{if $several}}<td data-label="Server">{{.Server}}</td>{{end}}
         <td data-label="Address" class="address">{{if .Address.Text}}{{template "link" .Address}}{{else}}<span class="dim">–</span>{{end}}</td>
-        <td data-label="Replicas" class="{{if ne .Class "good"}}{{.Class}}{{end}}">{{.Copies}}</td>
+        <td data-label="Replicas" class="{{if ne .Class "good"}}{{.Class}}{{else if .Short}}warn{{end}}">{{.Copies}}</td>
         <td data-label="Image">{{.Image}}{{with .More}} <span class="dim">+{{.}}</span>{{end}}</td>
         <td data-label="Deployed">{{template "ago" .Since}}</td>
       </tr>
