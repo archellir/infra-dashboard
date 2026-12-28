@@ -192,6 +192,11 @@ func TestWords(t *testing.T) {
 			t.Errorf("%d: %s", mb, got)
 		}
 	}
+	for version, want := range map[string]string{"0.9.0+807bf8b880d2": "0.9.0", "v0.9.0": "v0.9.0", "": ""} {
+		if got := release(version); got != want {
+			t.Errorf("%s: %s", version, got)
+		}
+	}
 	for millis, want := range map[int]string{0: "0", 50: "0.05", 500: "0.5", 1000: "1", 10000: "10", 2260: "2.26"} {
 		if got := cores(millis); got != want {
 			t.Errorf("%d: %s", millis, got)
