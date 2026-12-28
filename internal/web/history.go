@@ -21,7 +21,7 @@ var steps = map[string]string{
 	"pull_image": "image pulled", "create_allocation": "created", "start_allocation": "started", "stop_allocation": "stopped",
 	"delete_allocation": "deleted", "attach_volume": "data attached", "detach_volume": "data detached", "mount_secret": "secrets there",
 	"attach_network": "network there", "publish_route": "route open", "remove_route": "route closed", "restart_allocation": "restarted",
-	"apply_policy": "network rules set", "create_volume": "place for data made", "lookup_image": "image found",
+	"apply_policy": "network rules set", "create_volume": "place for data made", "lookup_image": "image found", "publish_zone": "names told",
 }
 
 // longGap is when what follows is no longer the same piece of work.
