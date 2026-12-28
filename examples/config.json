@@ -5,5 +5,8 @@
     {"name": "north", "address": "http://192.0.2.10:7481", "key_id": "dashboard", "key_file": "/run/secrets/north"},
     {"name": "south", "address": "http://192.0.2.20:7481", "key_id": "dashboard", "key_file": "/run/secrets/south"}
   ],
-  "metrics": {"url": "http://metrics.a4s.internal:8428", "label": "host"}
+  "metrics": {"url": "http://metrics.a4s.internal:8428", "label": "host"},
+  "logs": {"url": "http://logs.a4s.internal:9428", "quiet": ["Blackbox-Exporter"]},
+  "alerts": {"url": "http://alerts.a4s.internal:8880"},
+  "address": "https://servers.example.com"
 }
