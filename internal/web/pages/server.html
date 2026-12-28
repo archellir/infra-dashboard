@@ -1,0 +1,17 @@
+{{define "server"}}
+<nav class="crumbs"><a href="/">all</a></nav>
+<section class="summary {{.Card.Class}}">
+  <h1>{{.Card.Name}}</h1>
+  <p><span class="state {{.Card.StateClass}}">{{.Card.State}}</span>{{with .LogURL}} <a href="{{.}}">logs</a>{{end}}</p>
+</section>
+{{with .Trouble}}{{template "trouble" .}}{{end}}
+<section class="charts">
+  <div class="box {{.Card.Class}} servers">{{template "facts" .Card}}</div>
+  {{- range $i, $chart := .Charts}}
+  <figure class="box"><figcaption>{{$chart.Text}}</figcaption>
+    <div class="chart" id="chart-{{$i}}" data-chart="{{$chart.URL}}" data-name="{{$chart.Text}}" hx-morph-skip></div></figure>
+  {{- end}}
+</section>
+{{template "apps" .}}
+{{template "jobs" .}}
+{{end}}
