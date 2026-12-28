@@ -1,0 +1,61 @@
+{{define "alerts"}}
+<section class="summary {{.Class}}">
+  <h1>{{.Summary}}</h1>
+  {{if .Problem}}<p>{{.Problem}}{{if not .SeenAt.IsZero}}. This is from {{template "ago" .SeenAt}}.{{end}}</p>{{end}}
+</section>
+{{with .Active}}{{template "alertlist" .}}{{end}}
+{{with .Broken}}
+<section>
+  <h2 class="title">Cannot fire, because the query fails</h2>
+  {{template "alertlist" .}}
+</section>
+{{end}}
+{{range .Groups}}
+<section>
+  <h2 class="title">{{.Name}} <span class="dim">{{len .Rules}}</span></h2>
+  <ul class="rules">
+  {{- range .Rules}}
+    <li>{{template "dot" .}} <a href="{{.URL}}">{{.Name}}</a> <span class="dim">{{.Severity}}</span><span class="text">{{.Text}}</span></li>
+  {{- end}}
+  </ul>
+</section>
+{{end}}
+{{end}}
+
+{{define "alertlist"}}
+<ul class="trouble">
+{{- range .}}
+  <li class="box {{.Class}}">
+    <h2>{{with .About}}<span class="server">{{.}}</span> {{end}}<a href="{{.URL}}">{{.Name}}</a></h2>
+    <p>{{.Text}}</p>
+    <p class="dim">{{.State}}{{if not .Since.IsZero}} {{template "for" .Since}}{{end}}</p>
+  </li>
+{{- end}}
+</ul>
+{{end}}
+
+{{define "alert"}}
+<nav class="crumbs"><a href="/alerts">alerts</a></nav>
+<section class="summary {{.Class}}">
+  <h1>{{.Name}}</h1>
+  <p><span class="state {{.Class}}">{{.State}}</span></p>
+</section>
+{{range $i, $rule := .Rules}}
+<section class="box {{.Class}}">
+  <h2>{{.Severity}}, {{.Wait}}</h2>
+  <p>{{if .Description}}{{.Description}}{{else}}{{.Summary}}{{end}}</p>
+  {{with .Problem}}<p class="bad">The query fails: {{.}}</p>{{end}}
+  <pre>{{.Query}}</pre>
+  <p class="dim">{{with .QueryURL}}<a href="{{.}}">open the query</a>, {{end}}checked {{template "ago" .Checked}}</p>
+</section>
+{{range .Active}}
+<section class="box {{.Class}}">
+  <h2>{{.State}} {{template "for" .Since}}</h2>
+  <p>{{if .Description}}{{.Description}}{{else}}{{.Summary}}{{end}}</p>
+  <dl>{{range .Labels}}<div><dt>{{.Name}}</dt><dd>{{.Value}}</dd></div>{{end}}
+    <div><dt>value</dt><dd>{{.Value}}</dd></div></dl>
+  {{if .Goal.URL}}<p>{{template "link" .Goal}}{{with .LogURL}}, <a href="{{.}}">its log</a>{{end}}</p>{{end}}
+</section>
+{{end}}
+{{end}}
+{{end}}
