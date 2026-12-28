@@ -10,6 +10,7 @@ import (
 
 	"github.com/arcbjorn/a4s/operatorapi"
 
+	"github.com/archellir/infra-dashboard/internal/alerts"
 	"github.com/archellir/infra-dashboard/internal/fleet"
 )
 
@@ -120,7 +121,7 @@ func worse(a, b string) string {
 	return a
 }
 
-func viewOverview(states []fleet.ServerState) overview {
+func viewOverview(states []fleet.ServerState, known alerts.State) overview {
 	page := overview{Class: good, Several: len(states) > 1}
 	met, goals, silent := 0, 0, 0
 	changes := newChanges()
@@ -152,6 +153,7 @@ func viewOverview(states []fleet.ServerState) overview {
 		page.Trouble = append(page.Trouble, found...)
 		changes.add(state)
 	}
+	page.Trouble = append(page.Trouble, alertTrouble(known, page.Trouble)...)
 	for _, one := range page.Trouble {
 		page.Class = worse(page.Class, one.Class)
 	}
@@ -189,6 +191,34 @@ func plural(n int, what string) string {
 		return "1 " + what
 	}
 	return fmt.Sprintf("%d %ss", n, what)
+}
+
+// alertTrouble is what alerts say, besides what is said already.
+func alertTrouble(known alerts.State, said []trouble) []trouble {
+	var found []trouble
+	if known.Problem != "" {
+		found = append(found, trouble{Class: warn, Name: "alerts", URL: "/alerts", Reason: "nobody knows whether one fires: " + known.Problem, Since: known.SeenAt})
+	}
+	for _, rule := range known.Rules {
+		if rule.Severity != "warning" && rule.Severity != "critical" {
+			continue
+		}
+		for _, alert := range rule.Alerts {
+			if alert.State != "firing" {
+				continue
+			}
+			server, goal := cmp.Or(alert.Labels["host"], alert.Labels["instance"]), alert.Labels["goal"]
+			if goal != "" && slices.ContainsFunc(said, func(one trouble) bool { return one.Server == server && one.Name == goal }) {
+				continue
+			}
+			one := trouble{Class: warn, Server: server, Name: rule.Name, URL: alertURL(rule.Name), Reason: cmp.Or(alert.Summary, alert.Description), Since: alert.Since}
+			if rule.Severity == "critical" {
+				one.Class = bad
+			}
+			found = append(found, one)
+		}
+	}
+	return found
 }
 
 // serverTrouble is what is wrong with a server that answers, besides its goals.
@@ -471,6 +501,11 @@ type goalPage struct {
 	Problem string
 	Stale   time.Time
 	Charts  bool
+	// HasLogs says that there are logs, Lines are the newest ones, and LogURL has all of them.
+	HasLogs      bool
+	Lines        []logLine
+	LinesProblem string
+	LogURL       string
 }
 
 type containerLine struct {
