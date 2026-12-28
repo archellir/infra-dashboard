@@ -8,11 +8,14 @@ import (
 	"hash/fnv"
 	"math"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/arcbjorn/a4s/operatorapi"
 
+	"github.com/archellir/infra-dashboard/internal/alerts"
 	"github.com/archellir/infra-dashboard/internal/fleet"
+	"github.com/archellir/infra-dashboard/internal/logs"
 	"github.com/archellir/infra-dashboard/internal/metrics"
 )
 
@@ -208,17 +211,108 @@ func wave(back string, base, height float64, phase string) [][2]float64 {
 	return line
 }
 
-func (Charts) Server(_ context.Context, server, back string) ([]metrics.Chart, error) {
-	return []metrics.Chart{{Title: "Load", Unit: "percent", Lines: []metrics.Line{
-		{Name: "processor", Points: wave(back, 22, 9, server)}, {Name: "memory", Points: wave(back, 48, 4, server+"m")},
-		{Name: "disk", Points: wave(back, 61, 0.4, server+"d")},
-	}}}, nil
+func (Charts) Server(_ context.Context, server, name, back string) (metrics.Chart, error) {
+	const mb = 1 << 20
+	line := func(name string, base, height float64) metrics.Line {
+		return metrics.Line{Name: name, Points: wave(back, base, height, server+name)}
+	}
+	switch name {
+	case "apps":
+		return metrics.Chart{Unit: "bytes", Lines: []metrics.Line{line("database-0", 1500*mb, 60*mb), line("metrics-0", 700*mb, 40*mb), line("shop-0", 310*mb, 25*mb), line("assistant-0", 160*mb, 30*mb)}}, nil
+	case "waiting":
+		limit := line("processors", 4, 0)
+		limit.Limit = true
+		return metrics.Chart{Unit: "number", Lines: []metrics.Line{line("load", 1.2, 0.6), limit}}, nil
+	case "disk":
+		return metrics.Chart{Unit: "speed", Lines: []metrics.Line{line("read", 0.4*mb, 0.4*mb), line("written", 2.1*mb, 1.1*mb)}}, nil
+	case "models":
+		return metrics.Chart{Unit: "count", Lines: []metrics.Line{line("assistant", 420000, 210000)}}, nil
+	}
+	return metrics.Chart{Unit: "percent", Lines: []metrics.Line{line("processor", 22, 9), line("memory", 48, 4), line("disk", 61, 0.4)}}, nil
 }
 
-func (Charts) Goal(_ context.Context, server, goal, back string) ([]metrics.Chart, error) {
+func (Charts) Goal(_ context.Context, server, goal, back string) (metrics.Chart, error) {
 	const mb = 1 << 20
-	limit := wave(back, 256*mb, 0, "")
-	return []metrics.Chart{{Title: "Memory", Unit: "bytes", Lines: []metrics.Line{
-		{Name: goal + "-0", Points: wave(back, 120*mb, 18*mb, server+goal)}, {Name: "limit", Limit: true, Points: limit},
-	}}}, nil
+	return metrics.Chart{Unit: "bytes", Lines: []metrics.Line{
+		{Name: goal + "-0", Points: wave(back, 120*mb, 18*mb, server+goal)}, {Name: "limit", Limit: true, Points: wave(back, 256*mb, 0, "")},
+	}}, nil
+}
+
+func (Charts) Query(_ context.Context, text, back string) (metrics.Chart, error) {
+	return metrics.Chart{Unit: "number", Lines: []metrics.Line{
+		{Name: `{host="north"}`, Points: wave(back, 30, 12, text)}, {Name: `{host="south"}`, Points: wave(back, 14, 5, text+"south")},
+	}}, nil
+}
+
+// Logs invents lines.
+type Logs struct{}
+
+var said = []logs.Line{
+	{Server: "north", App: "shop", Container: "shop", Text: "order 48213 paid"},
+	{Server: "north", From: logs.Requests, Text: "200 GET shop.example.com/cart 14ms 198.51.100.7 Mozilla/5.0"},
+	{Server: "north", App: "database", Container: "database", Text: "checkpoint complete: wrote 214 buffers (1.3%)"},
+	{Server: "south", From: logs.Requests, Text: "200 GET docs.example.com/returns 3ms 203.0.113.20 Mozilla/5.0"},
+	{Server: "north", App: "newsletter", Container: "newsletter", Level: "error", Text: "GET /health: the mail server does not answer: dial tcp 192.0.2.25:587: i/o timeout"},
+	{Server: "north", App: "assistant", Container: "assistant", Text: "answered in 2.4s model=example/small tokens=812"},
+	{Server: "south", From: logs.System, Text: "systemd[1]: Finished apt-daily.service - Daily apt download activities."},
+	{Server: "north", From: logs.Requests, Level: "error", Text: "502 GET news.example.com/ 1ms 198.51.100.44 Mozilla/5.0"},
+	{Server: "south", From: logs.Logins, Text: "sshd[4821]: Accepted publickey for admin from 192.0.2.61 port 50112 ssh2: ED25519"},
+	{Server: "north", App: "shop", Container: "shop", Level: "warn", Text: "the payment took 4.1s, which is longer than usual"},
+}
+
+func (Logs) Lines(_ context.Context, q logs.Query) ([]logs.Line, error) {
+	at := q.Before
+	if at.IsZero() {
+		at = time.Now().Truncate(4 * time.Second)
+	}
+	var lines []logs.Line
+	for i := range 4000 {
+		at = at.Add(-4 * time.Second)
+		line := said[(int(at.Unix()/4)*7+i/9)%len(said)]
+		line.At = at.UTC()
+		fits := (q.Server == "" || line.Server == q.Server) && (q.App == "" || line.App == q.App) && (q.From == "" || line.From == q.From) &&
+			(!q.Trouble || line.Level != "") && strings.Contains(strings.ToLower(line.Text), strings.ToLower(q.Words))
+		if fits {
+			lines = append(lines, line)
+		}
+		if len(lines) == q.Limit {
+			break
+		}
+	}
+	return lines, nil
+}
+
+func (Logs) Counts(_ context.Context, q logs.Query, steps int) ([]logs.Count, error) {
+	base, height := 240.0, 80.0
+	if q.Trouble || strings.Contains(q.Words, "status") {
+		base, height = 14, 16
+	}
+	step := q.Back / time.Duration(steps)
+	end := time.Now().Truncate(step)
+	var counts []logs.Count
+	for i := range steps {
+		at := end.Add(-q.Back + time.Duration(i+1)*step)
+		counts = append(counts, logs.Count{At: at, N: int(math.Max(0, base+height*math.Sin(float64(at.Unix())/float64(step.Seconds())/6)+height*0.4*math.Sin(float64(i)*1.7)))})
+	}
+	return counts, nil
+}
+
+// Alerts invents a few, of which one fires.
+type Alerts struct{}
+
+func (Alerts) State() alerts.State {
+	now := time.Now()
+	return alerts.State{SeenAt: now, Rules: []alerts.Rule{
+		{Name: "AppNotAsWanted", Group: "apps", State: "firing", Severity: "warning", Query: "a4s_goal_met == 0", For: 10 * time.Minute, Checked: now,
+			Summary: "{{ $labels.goal }} on {{ $labels.host }} is not as its goal says", Alerts: []alerts.Alert{{
+				State: "firing", Since: now.Add(-110 * time.Minute), Value: "0", Labels: map[string]string{"host": "north", "goal": "newsletter"},
+				Summary: "newsletter on north is not as its goal says", Description: "The app newsletter on north is not as its goal says. Its page has the reason.",
+			}}},
+		{Name: "CertificateExpires", Group: "apps", State: "inactive", Severity: "warning", Query: "(probe_ssl_earliest_cert_expiry - time()) / 86400 < 14", For: time.Hour, Checked: now, Summary: "The certificate of {{ $labels.instance }} expires in less than 14 days"},
+		{Name: "BackupStale", Group: "apps", State: "inactive", Severity: "critical", Query: "time() - a4s_job_success_timestamp_seconds > 129600", For: 15 * time.Minute, Checked: now, Summary: "{{ $labels.goal }} has not succeeded for 36 hours"},
+		{Name: "DiskFillingUp", Group: "machines", State: "pending", Severity: "warning", Query: "node_filesystem_avail_bytes / node_filesystem_size_bytes < 0.15", For: 10 * time.Minute, Checked: now,
+			Summary: "The disk of {{ $labels.host }} is filling up", Alerts: []alerts.Alert{{
+				State: "pending", Since: now.Add(-4 * time.Minute), Value: "0.14", Labels: map[string]string{"host": "south"}, Summary: "The disk of south is filling up", Description: "Only 14% of the disk of south is free.",
+			}}},
+	}}
 }
