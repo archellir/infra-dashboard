@@ -169,12 +169,15 @@ func (s *server) Goal(_ context.Context, id string) (operatorapi.Detail, error) 
 		}
 		detail := operatorapi.Detail{Goal: goal}
 		if goal.State == operatorapi.StateNotMet {
+			detail.Events = append(detail.Events, operatorapi.Event{Sequence: 901, At: goal.AcceptedAt.Add(5 * time.Minute), Type: "goal.blocked", Actor: "server", Message: goal.Reason})
+		}
+		if goal.State == operatorapi.StateNotMet {
 			detail.Findings = []operatorapi.Finding{{Cause: "readiness probe fails", Detail: "GET /health answered 500 in the last 40 tries"}}
 			detail.Suggestion = "read the output of the replica: a4s logs newsletter"
 		}
 		for i, event := range []struct{ kind, message string }{
-			{"goal.achieved", "goal conditions verified from current world evidence"}, {"action.completed", "wait_ready"},
-			{"action.completed", "create_allocation"}, {"action.completed", "fetch_image"}, {"goal.accepted", goal.Objective},
+			{"goal.achieved", ""}, {"action.completed", "start_allocation"}, {"action.completed", "attach_network"},
+			{"action.completed", "create_allocation"}, {"action.completed", "pull_image"}, {"goal.submitted", goal.Objective},
 		} {
 			detail.Events = append(detail.Events, operatorapi.Event{
 				Sequence: uint64(900 - i), At: goal.AcceptedAt.Add(-time.Duration(i) * 7 * time.Second), Type: event.kind, Actor: "server", Message: event.message, Target: goal.ID + "-0",
