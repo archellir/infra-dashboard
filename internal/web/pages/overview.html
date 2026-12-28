@@ -2,42 +2,27 @@
 <section class="summary {{.Class}}">
   <h1>{{.Summary}}</h1>
 </section>
-
-{{with .Trouble}}
-<section>
-  <ul class="trouble">
-  {{- range .}}
-    <li class="box {{.Class}}">
-      <h2>{{with .Server}}<span class="server">{{.}}</span> {{end}}{{if .URL}}<a href="{{.URL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h2>
-      <p>{{.Reason}}</p>
-      {{if not .Since.IsZero}}<p class="dim">{{template "for" .Since}}</p>{{end}}
-    </li>
-  {{- end}}
-  </ul>
-</section>
-{{end}}
-
+{{with .Trouble}}{{template "trouble" .}}{{end}}
 <section class="servers">
 {{- range .Servers}}
   <article class="box {{.Class}}">
-    <header><h2>{{.Name}}</h2><span class="state {{.StateClass}}">{{.State}}</span></header>
-    <p class="big">{{if .Unknown}}–{{else}}{{.Met}}<span class="dim">/{{.Goals}}</span>{{end}}</p>
-    {{- if not .Unknown}}
-    <dl>
-      <div><dt>a4s</dt><dd>{{if .Version}}{{.Version}}{{else}}–{{end}}{{if .Test}} <span class="chip warn">test</span>{{end}}</dd></div>
-      <div><dt>commit</dt><dd>{{if .Commit.Text}}{{template "link" .Commit}}{{else}}–{{end}}</dd></div>
-      {{if .Stale}}<div><dt>seen</dt><dd>{{template "ago" .SeenAt}}</dd></div>{{end}}
-    </dl>
-    <div class="shares">
-      <label>{{.Processor.Text}} <meter min="0" max="100" high="85" value="{{.Processor.Percent}}">{{.Processor.Percent}}%</meter></label>
-      <label>{{.Memory.Text}} <meter min="0" max="100" high="85" value="{{.Memory.Percent}}">{{.Memory.Percent}}%</meter></label>
-    </div>
-    {{- end}}
-    <div class="chart" id="chart-{{.Name}}" data-chart="/charts/{{path .Name}}" data-name="load of {{.Name}}" hx-morph-skip></div>
+    <header><h2><a href="/servers/{{path .Name}}">{{.Name}}</a></h2><span class="state {{.StateClass}}">{{.State}}</span></header>
+    {{- template "facts" .}}
+    <div class="chart" id="chart-{{.Name}}" data-chart="/charts/servers/{{path .Name}}/load" data-name="load of {{.Name}}" hx-morph-skip></div>
   </article>
 {{- end}}
 </section>
+{{template "apps" .}}
+{{template "jobs" .}}
+{{if .Changes}}
+<section>
+  <h2 class="title">Latest changes</h2>
+  {{template "changes" .Changes}}
+</section>
+{{end}}
+{{end}}
 
+{{define "apps"}}
 {{if .Apps}}
 <section>
   <h2 class="title">Apps <span class="dim">{{len .Apps}}</span></h2>
@@ -59,7 +44,9 @@
   </table>
 </section>
 {{end}}
+{{end}}
 
+{{define "jobs"}}
 {{if .Jobs}}
 <section>
   <h2 class="title">Jobs <span class="dim">{{len .Jobs}}</span></h2>
@@ -78,13 +65,6 @@
     {{- end}}
     </tbody>
   </table>
-</section>
-{{end}}
-
-{{if .Changes}}
-<section>
-  <h2 class="title">Latest changes</h2>
-  {{template "changes" .Changes}}
 </section>
 {{end}}
 {{end}}
