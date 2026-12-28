@@ -4,6 +4,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"embed"
@@ -22,8 +23,11 @@ import (
 
 	"github.com/arcbjorn/a4s/operatorapi"
 
+	"github.com/archellir/infra-dashboard/internal/alerts"
 	"github.com/archellir/infra-dashboard/internal/fleet"
+	"github.com/archellir/infra-dashboard/internal/logs"
 	"github.com/archellir/infra-dashboard/internal/metrics"
+	"github.com/archellir/infra-dashboard/internal/shared"
 )
 
 //go:embed pages static
@@ -31,16 +35,32 @@ var files embed.FS
 
 // Charts is where measurements come from. A metrics.Client is one.
 type Charts interface {
-	Server(ctx context.Context, server, back string) ([]metrics.Chart, error)
-	Goal(ctx context.Context, server, goal, back string) ([]metrics.Chart, error)
+	Server(ctx context.Context, server, name, back string) (metrics.Chart, error)
+	Goal(ctx context.Context, server, goal, back string) (metrics.Chart, error)
+	Query(ctx context.Context, text, back string) (metrics.Chart, error)
 }
 
-// Config is what the pages need.
+// Logs is where lines come from. A logs.Client is one.
+type Logs interface {
+	Lines(ctx context.Context, q logs.Query) ([]logs.Line, error)
+	Counts(ctx context.Context, q logs.Query, steps int) ([]logs.Count, error)
+}
+
+// Alerts is where the alerts come from. An alerts.Watch is one.
+type Alerts interface{ State() alerts.State }
+
+// Config is what the pages need. Charts, Logs and Alerts are nil where there are none, and the
+// pages are without them then.
 type Config struct {
 	Title  string
 	Fleet  *fleet.Fleet
-	Charts Charts // nil without measurements
+	Charts Charts
+	Logs   Logs
+	Alerts Alerts
 	Logger *slog.Logger
+	// Address is the one that all others lead to, such as https://servers.example.com. Empty
+	// means that every name is as good.
+	Address string
 }
 
 const (
@@ -52,6 +72,10 @@ const (
 	refresh = 15 * time.Second
 	// writeTimeout is how long a browser may take to accept something.
 	writeTimeout = 15 * time.Second
+	// patience is how long logs and measurements may take.
+	patience = 12 * time.Second
+	// goalLines is how much of its log the page of a goal has.
+	goalLines = 40
 )
 
 type site struct {
@@ -59,6 +83,8 @@ type site struct {
 	pages   *template.Template
 	assets  map[string]asset
 	streams atomic.Int64
+	lines   shared.Answers[[]logs.Line]
+	drawn   shared.Answers[metrics.Chart]
 	// ended is closed when the server stops, so that no stream holds it up.
 	ended <-chan struct{}
 }
@@ -71,7 +97,11 @@ type asset struct {
 
 // New returns the handler for everything. Streams end when the context does.
 func New(ctx context.Context, config Config) (http.Handler, error) {
-	s := &site{Config: config, assets: make(map[string]asset), ended: ctx.Done()}
+	s := &site{
+		Config: config, assets: make(map[string]asset), ended: ctx.Done(),
+		lines: shared.Answers[[]logs.Line]{Age: 2 * time.Second, Patience: patience, Max: 200},
+		drawn: shared.Answers[metrics.Chart]{Age: 10 * time.Second, Patience: patience, Max: 200},
+	}
 	if s.Logger == nil {
 		s.Logger = slog.New(slog.DiscardHandler)
 	}
@@ -87,6 +117,7 @@ func New(ctx context.Context, config Config) (http.Handler, error) {
 			return "/static/" + name + "?v=" + found.version, nil
 		},
 		"iso":   func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
+		"nano":  func(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) },
 		"clock": func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04") + " UTC" },
 		"path":  url.PathEscape,
 	}).ParseFS(files, "pages/*.html")
@@ -97,24 +128,43 @@ func New(ctx context.Context, config Config) (http.Handler, error) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.page(s.overview))
+	mux.HandleFunc("GET /servers/{server}", s.page(s.server))
 	mux.HandleFunc("GET /servers/{server}/{goal}", s.page(s.goal))
 	mux.HandleFunc("GET /live/{$}", s.stream(s.overview))
+	mux.HandleFunc("GET /live/servers/{server}", s.stream(s.server))
 	mux.HandleFunc("GET /live/servers/{server}/{goal}", s.stream(s.goal))
-	mux.HandleFunc("GET /charts/{server}", s.charts)
-	mux.HandleFunc("GET /charts/{server}/{goal}", s.charts)
+	if s.Logs != nil {
+		mux.HandleFunc("GET /logs", s.page(s.logs))
+		mux.HandleFunc("GET /live/logs", s.stream(s.logs))
+		mux.HandleFunc("GET /charts/logs", s.chart(s.countLines))
+		mux.HandleFunc("GET /charts/requests/{server}/{goal}", s.chart(s.countRequests))
+	}
+	if s.Alerts != nil {
+		mux.HandleFunc("GET /alerts", s.page(s.alerts))
+		mux.HandleFunc("GET /alerts/{name}", s.page(s.alert))
+		mux.HandleFunc("GET /live/alerts", s.stream(s.alerts))
+		mux.HandleFunc("GET /live/alerts/{name}", s.stream(s.alert))
+	}
+	if s.Charts != nil {
+		mux.HandleFunc("GET /query", s.page(s.query))
+		mux.HandleFunc("GET /charts/query", s.chart(s.queryChart))
+		mux.HandleFunc("GET /charts/servers/{server}/{name}", s.chart(s.serverChart))
+		mux.HandleFunc("GET /charts/memory/{server}/{goal}", s.chart(s.goalChart))
+	}
 	mux.HandleFunc("GET /static/{name...}", s.static)
 	mux.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("User-agent: *\nDisallow: /\n"))
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
-	return guarded(mux), nil
+	return s.guarded(mux), nil
 }
 
 // policy lets a page load and run only what comes from here, and nobody frame it.
 const policy = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; " +
-	"connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	"connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
-func guarded(next http.Handler) http.Handler {
+func (s *site) guarded(next http.Handler) http.Handler {
+	address, _ := url.Parse(s.Address)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		header := w.Header()
 		header.Set("Content-Security-Policy", policy)
@@ -124,6 +174,10 @@ func guarded(next http.Handler) http.Handler {
 		header.Set("Cross-Origin-Opener-Policy", "same-origin")
 		header.Set("Cross-Origin-Resource-Policy", "same-origin")
 		header.Set("Cache-Control", "no-store")
+		if s.Address != "" && r.Host != address.Host && r.URL.Path != "/healthz" {
+			http.Redirect(w, r, s.Address+r.URL.RequestURI(), http.StatusPermanentRedirect)
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -159,6 +213,11 @@ func (s *site) loadAssets() error {
 		}
 	}
 	s.assets["app.css"] = newAsset(style.content, style.kind)
+	// One file for htmx and its part for streams. htmx starts as soon as it is there, and if the
+	// other one comes a moment later, the page is never kept up to date and nothing says so.
+	core, streams := s.assets["htmx.js"], s.assets["htmx-sse.js"]
+	delete(s.assets, "htmx-sse.js")
+	s.assets["htmx.js"] = newAsset(slices.Concat(core.content, []byte("\n;"), streams.content), core.kind)
 	return nil
 }
 
@@ -188,7 +247,10 @@ type document struct {
 	Site, Title, Live string
 	Name              string // of the template of the middle part
 	Page              any
-	Charts            bool
+	// Charts, Logs and Alerts say what there is.
+	Charts, Logs, Alerts bool
+	// Code is that of the answer, if it is not 200.
+	Code int
 }
 
 // errNotFound says that there is no such page.
@@ -199,7 +261,7 @@ type maker func(r *http.Request) (document, <-chan struct{}, error)
 
 func (s *site) overview(*http.Request) (document, <-chan struct{}, error) {
 	states, changed := s.Fleet.States()
-	return document{Name: "overview", Live: "/live/", Page: viewOverview(states)}, changed, nil
+	return document{Name: "overview", Live: "/live/", Page: viewOverview(states, s.alertState())}, changed, nil
 }
 
 func (s *site) goal(r *http.Request) (document, <-chan struct{}, error) {
@@ -222,12 +284,16 @@ func (s *site) goal(r *http.Request) (document, <-chan struct{}, error) {
 		goal = detail.Goal
 	}
 	page := viewGoal(states[i], goal, detail, err)
-	page.Charts = s.Charts != nil
+	page.Charts, page.HasLogs = s.Charts != nil || s.Logs != nil, s.Logs != nil
+	if s.Logs != nil {
+		page.Lines, page.LinesProblem = s.goalLog(r.Context(), server, id)
+		page.LogURL = logURL(server, id)
+	}
 	return document{Name: "goal", Title: id, Live: "/live" + goalURL(server, id), Page: page}, changed, nil
 }
 
 func (s *site) render(name string, doc document) ([]byte, error) {
-	doc.Site, doc.Charts = s.Title, s.Charts != nil
+	doc.Site, doc.Charts, doc.Logs, doc.Alerts = s.Title, s.Charts != nil, s.Logs != nil, s.Alerts != nil
 	var out bytes.Buffer
 	if err := s.pages.ExecuteTemplate(&out, name, doc); err != nil {
 		s.Logger.Error("a page cannot be made", "page", doc.Name, "error", err)
@@ -239,7 +305,7 @@ func (s *site) render(name string, doc document) ([]byte, error) {
 func (s *site) page(make maker) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		doc, _, err := make(r)
-		code := http.StatusOK
+		code := cmp.Or(doc.Code, http.StatusOK)
 		if err != nil {
 			doc, code = document{Name: "missing", Title: "not found"}, http.StatusNotFound
 		}
@@ -331,33 +397,59 @@ func event(text []byte) []byte {
 	return out.Bytes()
 }
 
-func (s *site) charts(w http.ResponseWriter, r *http.Request) {
-	server, goal := r.PathValue("server"), r.PathValue("goal")
+// known returns the server and goal of a request, if there are such.
+func (s *site) known(r *http.Request) (server, goal string, err error) {
+	server, goal = r.PathValue("server"), r.PathValue("goal")
 	states, _ := s.Fleet.States()
-	known := slices.ContainsFunc(states, func(state fleet.ServerState) bool { return state.Name == server })
-	if s.Charts == nil || !known || goal != "" && !s.Fleet.Known(server, goal) {
-		http.NotFound(w, r)
-		return
+	is := slices.ContainsFunc(states, func(state fleet.ServerState) bool { return state.Name == server })
+	if !is || goal != "" && !s.Fleet.Known(server, goal) {
+		return "", "", errNotFound
 	}
-	back := r.URL.Query().Get("range")
-	if !slices.Contains(metrics.Ranges, back) {
-		http.Error(w, "range is one of "+strings.Join(metrics.Ranges, ", "), http.StatusBadRequest)
-		return
+	return server, goal, nil
+}
+
+// A drawer makes a chart for a request.
+type drawer func(r *http.Request, back string) (key string, draw func(ctx context.Context) (metrics.Chart, error), err error)
+
+// chart answers with a chart. The same one is asked for once, however many look at it.
+func (s *site) chart(make drawer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		back := r.URL.Query().Get("range")
+		if !slices.Contains(metrics.Ranges, back) {
+			http.Error(w, "range is one of "+strings.Join(metrics.Ranges, ", "), http.StatusBadRequest)
+			return
+		}
+		key, draw, err := make(r, back)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		chart, err := s.drawn.Get(r.Context(), r.URL.Path+" "+back+" "+key, draw)
+		var wrongMetrics *metrics.WrongQuery
+		var wrongLogs *logs.WrongQuery
+		switch {
+		case errors.As(err, &wrongMetrics), errors.As(err, &wrongLogs):
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		case err != nil:
+			s.Logger.Warn("a chart is not there", "chart", r.URL.Path, "error", err)
+			http.Error(w, "the measurements are not there right now", http.StatusBadGateway)
+		default:
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(chart)
+		}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-	defer cancel()
-	var charts []metrics.Chart
-	var err error
-	if goal == "" {
-		charts, err = s.Charts.Server(ctx, server, back)
-	} else {
-		charts, err = s.Charts.Goal(ctx, server, goal, back)
+}
+
+func (s *site) serverChart(r *http.Request, back string) (string, func(context.Context) (metrics.Chart, error), error) {
+	server, _, err := s.known(r)
+	name := r.PathValue("name")
+	if !slices.ContainsFunc(metrics.ServerCharts, func(one struct{ Name, Title string }) bool { return one.Name == name }) {
+		err = errNotFound
 	}
-	if err != nil {
-		s.Logger.Warn("no measurements", "error", err)
-		http.Error(w, "the measurements are not there right now", http.StatusBadGateway)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(charts)
+	return "", func(ctx context.Context) (metrics.Chart, error) { return s.Charts.Server(ctx, server, name, back) }, err
+}
+
+func (s *site) goalChart(r *http.Request, back string) (string, func(context.Context) (metrics.Chart, error), error) {
+	server, goal, err := s.known(r)
+	return "", func(ctx context.Context) (metrics.Chart, error) { return s.Charts.Goal(ctx, server, goal, back) }, err
 }
