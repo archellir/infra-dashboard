@@ -34,16 +34,19 @@ type overview struct {
 }
 
 type serverCard struct {
-	Name, Class, State string
-	Version            string
-	Test               bool
-	Met, Goals         int
-	Commit             link
-	Processor, Memory  share
-	Nodes              int
-	SeenAt             time.Time
+	// Class is how what runs there is, and StateClass whether the server answers.
+	Name, Class, State, StateClass string
+	Version                        string
+	Test                           bool
+	Met, Goals                     int
+	Commit                         link
+	Processor, Memory              share
+	Nodes                          int
+	SeenAt                         time.Time
 	// Stale says that all of this is from before it stopped answering.
 	Stale bool
+	// Unknown says that it never answered.
+	Unknown bool
 }
 
 // share is how much of something is asked for.
@@ -64,6 +67,7 @@ type row struct {
 	Objective                       string
 	Address                         link
 	Copies                          string
+	Short                           bool // fewer replicas serve than it wants
 	Image                           string
 	More                            int // containers besides the first
 	Since                           time.Time
@@ -222,8 +226,8 @@ func serverTrouble(state fleet.ServerState) []trouble {
 func viewServer(state fleet.ServerState) serverCard {
 	seen := state.Overview
 	card := serverCard{
-		Name: state.Name, Class: good, State: "online", Version: seen.Version, Test: seen.Environment == "test",
-		Goals: len(seen.Goals), Nodes: len(seen.Nodes), SeenAt: state.SeenAt, Stale: state.Problem != "" && !state.SeenAt.IsZero(),
+		Name: state.Name, Class: good, State: "online", StateClass: good, Version: seen.Version, Test: seen.Environment == "test",
+		Goals: len(seen.Goals), Nodes: len(seen.Nodes), SeenAt: state.SeenAt, Unknown: state.SeenAt.IsZero(), Stale: state.Problem != "" && !state.SeenAt.IsZero(),
 	}
 	for _, goal := range seen.Goals {
 		if goal.State == operatorapi.StateMet {
@@ -242,13 +246,13 @@ func viewServer(state fleet.ServerState) serverCard {
 		cpu, cpuAll = cpu+node.RequestedCPU, cpuAll+node.CPUMillis
 		memory, memoryAll = memory+node.RequestedMemory, memoryAll+node.MemoryMB
 	}
-	card.Processor = share{percent(cpu, cpuAll), fmt.Sprintf("%s of %s CPU", cores(cpu), cores(cpuAll))}
-	card.Memory = share{percent(memory, memoryAll), fmt.Sprintf("%s of %s", size(memory), size(memoryAll))}
+	card.Processor = share{percent(cpu, cpuAll), fmt.Sprintf("%s of %s CPU reserved", cores(cpu), cores(cpuAll))}
+	card.Memory = share{percent(memory, memoryAll), fmt.Sprintf("%s of %s reserved", size(memory), size(memoryAll))}
 	switch {
 	case state.Problem != "":
-		card.Class, card.State = bad, "no answer"
+		card.Class, card.State, card.StateClass = bad, "no answer", bad
 	case state.SeenAt.IsZero():
-		card.Class, card.State = busy, "asking"
+		card.Class, card.State, card.StateClass = busy, "asking", busy
 	}
 	return card
 }
@@ -278,7 +282,7 @@ func goalURL(server, goal string) string {
 func viewRow(server string, goal operatorapi.Goal) row {
 	line := row{
 		Class: class(goal), State: goal.State, Server: server, Name: goal.ID, URL: goalURL(server, goal.ID),
-		Objective: goal.Objective, Copies: fmt.Sprintf("%d/%d", goal.Serving, goal.Wanted), Address: address(goal),
+		Objective: goal.Objective, Copies: fmt.Sprintf("%d/%d", goal.Serving, goal.Wanted), Short: goal.Serving < goal.Wanted, Address: address(goal),
 	}
 	if len(goal.Containers) > 0 {
 		line.Image, line.More = imageName(goal.Containers[0].Image), len(goal.Containers)-1
@@ -456,7 +460,7 @@ type goalPage struct {
 	Findings   []operatorapi.Finding
 	Suggestion string
 	Changes    []change
-	Events     []operatorapi.Event
+	History    []entry
 	// Problem says why there is no history, and Stale that the server does not answer.
 	Problem string
 	Stale   time.Time
@@ -467,9 +471,6 @@ type containerLine struct {
 	Name, Image, Version, Digest string
 	Processor, Memory            string
 }
-
-// quiet are the events that only say that nothing changed.
-var quiet = []string{"proposal.created", "proposal.approved", "action.dispatched"}
 
 func viewGoal(state fleet.ServerState, goal operatorapi.Goal, detail operatorapi.Detail, problem error) goalPage {
 	page := goalPage{
@@ -496,11 +497,7 @@ func viewGoal(state fleet.ServerState, goal operatorapi.Goal, detail operatorapi
 		}
 		page.Containers = append(page.Containers, line)
 	}
-	for _, event := range detail.Events {
-		if !slices.Contains(quiet, event.Type) {
-			page.Events = append(page.Events, event)
-		}
-	}
+	page.History = history(detail.Events, goal.Generation)
 	mine := newChanges()
 	mine.add(state)
 	mine.order = slices.DeleteFunc(mine.order, func(one *found) bool { return !slices.Contains(one.commit.Goals, goal.ID) })
