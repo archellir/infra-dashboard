@@ -83,9 +83,10 @@
 <section>
   <h2 class="title">History</h2>
   {{if .Problem}}<p class="bad">The server does not say: {{.Problem}}</p>{{end}}
-  {{if .Events}}
-  <ol class="events">{{range .Events}}
-    <li><span class="when">{{template "ago" .At}}</span> <span class="type">{{.Type}}</span> <span>{{.Message}}{{with .Target}} <span class="dim">{{.}}</span>{{end}}</span></li>{{end}}
+  {{if .History}}
+  <ol class="events">{{range .History}}
+    <li><span class="when">{{template "ago" .At}}</span> <span class="{{if .Class}}state {{.Class}}{{end}}">{{.What}}</span>
+      <span>{{.Text}}{{if and .Text .Steps}}<br>{{end}}{{with .Steps}}<span class="dim">{{.}}</span>{{end}}</span></li>{{end}}
   </ol>
   {{else if not .Problem}}<p class="dim">Nothing yet.</p>{{end}}
 </section>
