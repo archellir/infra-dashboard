@@ -1,5 +1,5 @@
 {{define "goal"}}
-<nav class="crumbs"><a href="/">all</a> / {{.Server}}</nav>
+<nav class="crumbs"><a href="/">all</a> / <a href="/servers/{{path .Server}}">{{.Server}}</a></nav>
 <section class="summary {{.Row.Class}}">
   <h1>{{.Goal.ID}}</h1>
   <p><span class="state {{.Row.Class}}">{{.Goal.State}}</span>{{if not .Since.IsZero}} <span class="dim">{{template "for" .Since}}</span>{{end}}</p>
@@ -44,8 +44,11 @@
 </section>
 
 {{if and .Charts (not .Goal.Job)}}
-<section class="box">
-  <div class="chart tall" id="chart-memory" data-chart="/charts/{{path .Server}}/{{path .Goal.ID}}" data-name="memory of {{.Goal.ID}}" hx-morph-skip></div>
+<section class="charts">
+  <figure class="box"><figcaption>Memory</figcaption>
+    <div class="chart" id="chart-memory" data-chart="/charts/memory/{{path .Server}}/{{path .Goal.ID}}" data-name="memory of {{.Goal.ID}}" hx-morph-skip></div></figure>
+  {{if and .HasLogs .Row.Address.URL}}<figure class="box"><figcaption>Requests</figcaption>
+    <div class="chart" id="chart-requests" data-chart="/charts/requests/{{path .Server}}/{{path .Goal.ID}}" data-name="requests to {{.Goal.ID}}" hx-morph-skip></div></figure>{{end}}
 </section>
 {{end}}
 
@@ -90,4 +93,11 @@
   </ol>
   {{else if not .Problem}}<p class="dim">Nothing yet.</p>{{end}}
 </section>
+
+{{if .HasLogs}}
+<section>
+  <h2 class="title">Log <a class="more" href="{{.LogURL}}">all of it</a></h2>
+  {{if .LinesProblem}}<p class="bad">{{.LinesProblem}}</p>{{else if .Lines}}{{template "lines" .Lines}}{{else}}<p class="dim">Nothing in the last seven days.</p>{{end}}
+</section>
+{{end}}
 {{end}}
