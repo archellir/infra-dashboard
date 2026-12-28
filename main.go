@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,13 +18,16 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/arcbjorn/a4s/operatorapi"
 
+	"github.com/archellir/infra-dashboard/internal/alerts"
 	"github.com/archellir/infra-dashboard/internal/demo"
 	"github.com/archellir/infra-dashboard/internal/fleet"
+	"github.com/archellir/infra-dashboard/internal/logs"
 	"github.com/archellir/infra-dashboard/internal/metrics"
 	"github.com/archellir/infra-dashboard/internal/web"
 )
@@ -35,7 +39,13 @@ type settings struct {
 	// EverySeconds is how often each server is asked.
 	EverySeconds int              `json:"every_seconds"`
 	Servers      []serverSettings `json:"servers"`
-	Metrics      *metricsSettings `json:"metrics"`
+	// Metrics, Logs and Alerts are optional. Without one its pages are not there.
+	Metrics *metricsSettings `json:"metrics"`
+	Logs    *logsSettings    `json:"logs"`
+	Alerts  *alertsSettings  `json:"alerts"`
+	// Address is where the page is, such as https://servers.example.com. A request under
+	// another name is led there. Empty leads nobody anywhere.
+	Address string `json:"address"`
 }
 
 type serverSettings struct {
@@ -54,9 +64,25 @@ type metricsSettings struct {
 	Label string `json:"label"`
 }
 
+type logsSettings struct {
+	// URL is that of VictoriaLogs.
+	URL string `json:"url"`
+	// ServerField and FileField are the fields with the server and the file of a line.
+	ServerField string `json:"server_field"`
+	FileField   string `json:"file_field"`
+	// Quiet are phrases of lines that are only shown when somebody asks for the noise as well.
+	Quiet []string `json:"quiet"`
+}
+
+type alertsSettings struct {
+	// URL is that of vmalert or Prometheus.
+	URL string `json:"url"`
+}
+
 var (
 	names  = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 	labels = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
+	fields = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_.]*$`)
 )
 
 func main() {
@@ -76,8 +102,9 @@ func main() {
 func run(ctx context.Context, logger *slog.Logger, config, listen string, showDemo bool) error {
 	pages := web.Config{Title: "Servers", Logger: logger}
 	servers, every := demo.Servers(time.Now()), 2*time.Second
+	watch := func() {}
 	if showDemo {
-		pages.Charts = demo.Charts{}
+		pages.Charts, pages.Logs, pages.Alerts = demo.Charts{}, demo.Logs{}, demo.Alerts{}
 	} else {
 		raw, err := os.ReadFile(config)
 		if err != nil {
@@ -95,6 +122,14 @@ func run(ctx context.Context, logger *slog.Logger, config, listen string, showDe
 		if known.Metrics != nil {
 			pages.Charts = &metrics.Client{URL: known.Metrics.URL, Label: known.Metrics.Label}
 		}
+		if known.Logs != nil {
+			pages.Logs = &logs.Client{URL: known.Logs.URL, Server: known.Logs.ServerField, File: known.Logs.FileField, Quiet: known.Logs.Quiet}
+		}
+		if known.Alerts != nil {
+			alerting := &alerts.Watch{URL: known.Alerts.URL, Logger: logger}
+			pages.Alerts, watch = alerting, func() { alerting.Run(ctx) }
+		}
+		pages.Address = strings.TrimSuffix(known.Address, "/")
 	}
 	pages.Fleet = fleet.New(servers, every, logger)
 	handler, err := web.New(ctx, pages)
@@ -111,6 +146,7 @@ func run(ctx context.Context, logger *slog.Logger, config, listen string, showDe
 		WriteTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10,
 	}
 	go pages.Fleet.Run(ctx)
+	go watch()
 	ended := make(chan error, 1)
 	go func() { ended <- server.Serve(listener) }()
 	logger.Info("serving", "address", listener.Addr().String(), "servers", len(servers))
@@ -165,6 +201,26 @@ func parse(raw []byte) (settings, error) {
 		}
 		if err := checkURL(known.Metrics.URL); err != nil {
 			return known, fmt.Errorf("metrics: url: %w", err)
+		}
+	}
+	if known.Logs != nil {
+		for name, field := range map[string]*string{"node": &known.Logs.ServerField, "file": &known.Logs.FileField} {
+			if *field = cmp.Or(*field, name); !fields.MatchString(*field) {
+				return known, fmt.Errorf("logs: %q is no name of a field", *field)
+			}
+		}
+		if err := checkURL(known.Logs.URL); err != nil {
+			return known, fmt.Errorf("logs: url: %w", err)
+		}
+	}
+	if known.Alerts != nil {
+		if err := checkURL(known.Alerts.URL); err != nil {
+			return known, fmt.Errorf("alerts: url: %w", err)
+		}
+	}
+	if known.Address != "" {
+		if err := checkURL(known.Address); err != nil {
+			return known, fmt.Errorf("address: %w", err)
 		}
 	}
 	return known, nil
