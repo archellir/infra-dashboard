@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/arcbjorn/a4s/operatorapi"
+
+	"github.com/archellir/infra-dashboard/internal/shared"
 )
 
 // Source is one control plane. An operatorapi.Client is one.
@@ -57,16 +59,7 @@ type Fleet struct {
 	mu      sync.Mutex
 	states  []ServerState
 	changed chan struct{}
-	details map[string]*detail
-}
-
-// detail is an answer about one goal that is given again for a moment, so that many who look
-// at the same page ask the server once. The rest of it is there when done is closed.
-type detail struct {
-	asked time.Time
-	done  chan struct{}
-	value operatorapi.Detail
-	err   error
+	details shared.Answers[operatorapi.Detail]
 }
 
 const (
@@ -80,7 +73,7 @@ const (
 func New(servers []Server, every time.Duration, logger *slog.Logger) *Fleet {
 	fleet := &Fleet{
 		servers: servers, every: every, logger: logger, now: time.Now,
-		changed: make(chan struct{}), details: make(map[string]*detail),
+		changed: make(chan struct{}), details: shared.Answers[operatorapi.Detail]{Age: detailAge, Patience: patience, Max: 500},
 	}
 	for _, server := range servers {
 		fleet.states = append(fleet.states, ServerState{Name: server.Name})
@@ -162,35 +155,7 @@ func (f *Fleet) Detail(ctx context.Context, server, goal string) (operatorapi.De
 	if i < 0 {
 		return operatorapi.Detail{}, &operatorapi.StatusError{Code: 404, Message: "there is no such server"}
 	}
-	key := server + "/" + goal
-	f.mu.Lock()
-	kept := f.details[key]
-	if kept == nil || f.now().Sub(kept.asked) >= detailAge && kept.ended() {
-		// Only goals that exist get here, so this holds as many as there ever were.
-		kept = &detail{asked: f.now(), done: make(chan struct{})}
-		f.details[key] = kept
-		// Whoever asked first may go away, and the others still want the answer.
-		go func(ctx context.Context) {
-			defer close(kept.done)
-			ctx, cancel := context.WithTimeout(ctx, patience)
-			defer cancel()
-			kept.value, kept.err = f.servers[i].Source.Goal(ctx, goal)
-		}(context.WithoutCancel(ctx))
-	}
-	f.mu.Unlock()
-	select {
-	case <-kept.done:
-		return kept.value, kept.err
-	case <-ctx.Done():
-		return operatorapi.Detail{}, ctx.Err()
-	}
-}
-
-func (d *detail) ended() bool {
-	select {
-	case <-d.done:
-		return true
-	default:
-		return false
-	}
+	return f.details.Get(ctx, server+"/"+goal, func(ctx context.Context) (operatorapi.Detail, error) {
+		return f.servers[i].Source.Goal(ctx, goal)
+	})
 }
