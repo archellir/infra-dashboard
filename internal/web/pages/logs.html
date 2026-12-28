@@ -1,0 +1,20 @@
+{{define "logs"}}
+<form class="ask" id="ask" action="/logs" method="get" hx-morph-skip>
+  <label><span>From</span><select name="from">{{range .Sources}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select></label>
+  <label><span>Server</span><select name="server">{{range .Servers}}<option value="{{.Value}}"{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select></label>
+  <label><span>Last</span><select name="range">{{range .Ranges}}<option{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select></label>
+  <label class="wide"><span>Words</span><input id="words" name="words" type="search" value="{{.Words}}" placeholder="timeout &quot;no route&quot; !debug" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+  <label class="tick"><input type="checkbox" name="trouble" value="1"{{if .Trouble}} checked{{end}}> only trouble</label>
+  <label class="tick"><input type="checkbox" name="noise" value="1"{{if .Noise}} checked{{end}}> with checks and noise</label>
+  <button>Show</button>
+</form>
+{{if .Problem}}<section class="box bad"><p>{{.Problem}}</p></section>
+{{else}}
+<div class="chart" id="chart-lines" data-chart="{{.Chart}}" data-name="number of lines" data-fixed="{{.Range}}" hx-morph-skip></div>
+<section>
+  {{if .Newest}}<p class="crumbs before"><a href="{{.Newest}}">back to now</a>, these are from before {{template "moment" .Before}}</p>{{end}}
+  {{if .Lines}}{{template "lines" .Lines}}{{else}}<p class="dim">No line fits. Look further back, or for fewer words.</p>{{end}}
+  {{with .Older}}<p class="older"><a href="{{.}}">older</a></p>{{end}}
+</section>
+{{end}}
+{{end}}
