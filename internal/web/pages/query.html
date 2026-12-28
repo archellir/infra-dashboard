@@ -1,0 +1,25 @@
+{{define "query"}}
+<form class="ask" id="ask" action="/query" method="get">
+  <label class="wide"><span>Query</span><textarea id="words" name="q" rows="3" autocomplete="off" spellcheck="false" autocapitalize="off">{{.Text}}</textarea></label>
+  <label><span>Last</span><select name="range">{{range .Ranges}}<option{{if .On}} selected{{end}}>{{.Text}}</option>{{end}}</select></label>
+  <button>Show</button>
+</form>
+{{if .Problem}}<section class="box bad"><p>{{.Problem}}</p></section>{{end}}
+{{if .Chart}}
+<section class="box">
+  <div class="chart tall" id="chart-query" data-chart="{{.Chart}}" data-name="the query" data-fixed="{{.Range}}" data-unnamed hx-morph-skip></div>
+</section>
+<section>
+  <table class="list values">
+    <thead><tr><th>Now</th><th>Series</th></tr></thead>
+    <tbody>{{range .Lines}}<tr><td>{{.Value}}</td><td class="address">{{.Name}}</td></tr>{{else}}<tr><td colspan="2" class="dim">Nothing fits.</td></tr>{{end}}</tbody>
+  </table>
+  {{with .More}}<p class="dim">and {{.}} more with smaller values</p>{{end}}
+</section>
+{{else if not .Problem}}
+<section>
+  <p>Ask the measurements, in the language of Prometheus. A beginning:</p>
+  <ul class="rules">{{range .Examples}}<li>{{template "link" .}}</li>{{end}}</ul>
+</section>
+{{end}}
+{{end}}
