@@ -226,7 +226,7 @@ func serverTrouble(state fleet.ServerState) []trouble {
 func viewServer(state fleet.ServerState) serverCard {
 	seen := state.Overview
 	card := serverCard{
-		Name: state.Name, Class: good, State: "online", StateClass: good, Version: seen.Version, Test: seen.Environment == "test",
+		Name: state.Name, Class: good, State: "online", StateClass: good, Version: release(seen.Version), Test: seen.Environment == "test",
 		Goals: len(seen.Goals), Nodes: len(seen.Nodes), SeenAt: state.SeenAt, Unknown: state.SeenAt.IsZero(), Stale: state.Problem != "" && !state.SeenAt.IsZero(),
 	}
 	for _, goal := range seen.Goals {
@@ -255,6 +255,12 @@ func viewServer(state fleet.ServerState) serverCard {
 		card.Class, card.State, card.StateClass = busy, "asking", busy
 	}
 	return card
+}
+
+// release is a version without the commit it was built from.
+func release(version string) string {
+	short, _, _ := strings.Cut(version, "+")
+	return short
 }
 
 func percent(part, all int) int {
