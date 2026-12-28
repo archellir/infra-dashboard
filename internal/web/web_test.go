@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -165,6 +166,10 @@ func TestAssetsStayUntilTheyChange(t *testing.T) {
 	}
 	if response, _ := get(t, server.URL+"/static/app.css?v=old"); strings.Contains(response.Header.Get("Cache-Control"), "immutable") {
 		t.Error("another version is kept forever")
+	}
+	font := regexp.MustCompile(`/static/(plex-mono-400\.woff2\?v=[0-9a-f]+)`).FindStringSubmatch(body)
+	if _, style := get(t, server.URL+path); font == nil || !strings.Contains(style, `url("`+font[1]+`")`) || strings.Contains(style, `.woff2")`) {
+		t.Errorf("the style sheet names another font than the page: %v", font)
 	}
 	if strings.Contains(body, "echarts") {
 		t.Error("the library for charts is named without measurements")
