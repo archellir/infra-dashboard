@@ -7,10 +7,14 @@ A web page that shows what runs on your [a4s](https://github.com/arcbjorn/a4s) s
 - **All servers on one page.** Each has a control plane of its own, and the page asks all of them.
 - **The reason, not only the color.** What is broken comes first, with what a4s says about it.
 - **What changed.** The latest commits, and which apps they were for.
+- **Logs, alerts and charts beside it.** What an app printed, the requests to it, every alert with its rule, and a page for
+  queries of your own. Each part is optional.
 - **Live.** The page updates itself when something changes.
 - **Only reads.** It holds a key that can change nothing, and it has no buttons that do.
 
 One program of about 10 MB, without a database.
+
+![The logs of all servers, with those of an app that has a problem](docs/logs.png)
 
 ## Try it
 
@@ -45,6 +49,12 @@ You need a4s v0.9.0 or later on each server.
    | `servers[].key_file` | File with the private key |
    | `metrics.url` | Optional. Prometheus, VictoriaMetrics or another server with the same query API, for charts |
    | `metrics.label` | Label that holds the name of a server, as in `servers[].name`. Default: `instance` |
+   | `logs.url` | Optional. [VictoriaLogs](https://docs.victoriametrics.com/victorialogs/), for the logs |
+   | `logs.server_field` | Field that holds the name of a server. Default: `node` |
+   | `logs.file_field` | Field that holds the file a line is from. Default: `file` |
+   | `logs.quiet` | Phrases of lines that are hidden unless somebody asks for the noise, such as `["Blackbox-Exporter"]` |
+   | `alerts.url` | Optional. vmalert or Prometheus, for the alerts |
+   | `address` | Optional. Where the page is, such as `https://servers.example.com`. Other names lead there |
 
 3. **Run it:**
 
@@ -55,10 +65,23 @@ You need a4s v0.9.0 or later on each server.
 The charts of a server use the metrics of [node exporter](https://github.com/prometheus/node_exporter), and those of an
 app the metrics of the a4s node agent.
 
+The logs are found by the names of their files. Collect these on each server, for example with
+[vlagent](https://docs.victoriametrics.com/victorialogs/vlagent/):
+
+| Files | Shown as |
+| --- | --- |
+| `/var/log/a4s/allocations/*.log` | the log of each app |
+| `/var/log/a4s/gateway/access.log` | requests |
+| `/var/log/syslog` or `messages` | system |
+| `/var/log/auth.log` or `secure` | logins |
+
+To lead from a message about an alert to its page, start vmalert with
+`-external.url=https://servers.example.com -external.alert.source='alerts/{{ .Labels.alertname }}'`.
+
 ## Security
 
-**The pages have no login.** They show names, addresses, images and errors of everything that runs. Put a gateway with a
-login in front, such as the [`login` of an a4s route](https://github.com/arcbjorn/a4s/blob/master/docs/goal-reference.md),
+**The pages have no login.** They show names, addresses, images and errors of everything that runs, and with `logs` also
+what your apps print and the addresses of your visitors. Put a gateway with a login in front, such as the [`login` of an a4s route](https://github.com/arcbjorn/a4s/blob/master/docs/goal-reference.md),
 or serve them in a private network only.
 
 A page loads nothing from other sites and runs no script but its own, which a content security policy enforces.
