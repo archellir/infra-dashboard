@@ -44,7 +44,7 @@ func (c *control) Goal(_ context.Context, id string) (operatorapi.Detail, error)
 	c.asked++
 	for _, goal := range c.goals {
 		if goal.ID == id {
-			return operatorapi.Detail{Goal: goal, Events: []operatorapi.Event{{Type: "goal.achieved", Message: "<b>done</b>", At: time.Now()}}}, c.err
+			return operatorapi.Detail{Goal: goal, Events: []operatorapi.Event{{Type: "goal.blocked", Message: "<b>done</b>", At: noon}}}, c.err
 		}
 	}
 	return operatorapi.Detail{}, &operatorapi.StatusError{Code: http.StatusNotFound}
@@ -243,7 +243,7 @@ func TestThePageOfAGoalThatGoesAway(t *testing.T) {
 	source := &control{goals: []operatorapi.Goal{app("web", operatorapi.StateMet)}}
 	server, _ := serve(t, source, nil)
 	messages, _ := follow(t, server.URL+"/live/servers/north/web")
-	if first, _ := next(t, messages); !strings.Contains(first, "goal.achieved") {
+	if first, _ := next(t, messages); !strings.Contains(first, "blocked") || strings.Contains(first, "<b>") {
 		t.Error(first)
 	}
 	source.set(app("other", operatorapi.StateMet))
